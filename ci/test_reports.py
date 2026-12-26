@@ -17,7 +17,9 @@ def report(name, *, total=1, result=""):
 
 class ReportsTest(unittest.TestCase):
     def collect(self, *documents):
-        path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name)
         stream = io.BytesIO()
         with tarfile.open(fileobj=stream, mode="w") as archive:
             for index, data in enumerate(documents):
