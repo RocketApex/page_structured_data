@@ -17,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def publish(archive, target):
     archive.seek(0)
-    count = 0
+    seen = set()
+    passed = True
     with tarfile.open(fileobj=archive, mode="r:") as reports:
         for item in reports:
             if item.isdir() and item.name == ".":
@@ -25,17 +26,29 @@ def publish(archive, target):
             if not item.isfile() or not item.name.endswith(".xml") or item.size > 8 * 1024 * 1024:
                 raise ValueError("unexpected report")
             data = reports.extractfile(item).read()
-            suite = ET.fromstring(data)
-            cases = suite.findall("testcase")
-            if suite.tag != "testsuite" or not cases or int(suite.attrib["tests"]) != len(cases):
-                raise ValueError("incomplete test suite")
+            root = ET.fromstring(data)
+            suites = root.findall("testsuite")
+            if root.tag != "testsuites" or not suites:
+                raise ValueError("expected JUnit from minitest-reporters")
             # The container never selects a path on the host.
-            with (target / f"suite-{count}.xml").open("xb") as output:
+            with (target / f"suite-{len(seen)}.xml").open("xb") as output:
                 output.write(data)
-            count += len(cases)
-    if not count:
-        raise ValueError("no test results")
-    print(f"Collected {count} test cases")
+            for suite in suites:
+                cases = suite.findall("testcase")
+                if not cases or int(suite.attrib["tests"]) != len(cases):
+                    raise ValueError("incomplete test suite")
+                if any(int(suite.attrib[field]) for field in ("errors", "failures", "skipped")):
+                    passed = False
+                for case in cases:
+                    key = (case.attrib["classname"], case.attrib["name"])
+                    if key in seen:
+                        raise ValueError("duplicate test result")
+                    seen.add(key)
+                    if any(node.tag in {"failure", "error", "skipped"} for node in case):
+                        passed = False
+    if not seen or not passed:
+        raise ValueError("missing, failed or skipped tests")
+    print(f"Collected {len(seen)} passing test cases")
 
 
 def main():
@@ -54,15 +67,20 @@ def main():
         sys.exit("Image does not match the commit, platform or dependency lock")
 
     reports = Path("tmp/ci/junit")
-    if Path("tmp").is_symlink() or Path("tmp/ci").is_symlink():
-        sys.exit("Unsafe report directory")
+    if Path("tmp").is_symlink() or reports.parent.is_symlink() or reports.parent.exists():
+        sys.exit("Expected a fresh tmp/ci directory")
     reports.mkdir(parents=True)
     run = ["docker", "run", "--rm", "--pull=never", "--platform=linux/amd64", "--init",
            "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user=1000:1000",
            "--pids-limit=256", "--tmpfs=/tmp:rw,nosuid,size=384m", "--entrypoint=timeout"]
     # Only the fresh advisory check needs network access. Never pass host credentials.
-    subprocess.run(run + [image, "180", "bundle-audit", "check", "--update",
-                          "--database", "/tmp/advisories", "--gemfile-lock", "gemfiles/Gemfile.lock"], check=True)
+    audit = subprocess.run(run + [image, "180", "bundle-audit", "check", "--update",
+                                  "--database", "/tmp/advisories", "--gemfile-lock", "gemfiles/Gemfile.lock"],
+                           stdout=subprocess.PIPE)
+    (reports.parent / "dependency-audit.txt").write_bytes(audit.stdout)
+    sys.stdout.buffer.write(audit.stdout)
+    sys.stdout.flush()
+    audit.check_returncode()
     with tempfile.TemporaryFile() as results:
         source = subprocess.check_output(git + ["archive", "--format=tar", commit])
         tests = subprocess.run(run + ["--network=none", "-i", image, "600", "check-package"],
