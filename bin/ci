@@ -18,9 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def publish(archive, target):
     archive.seek(0)
     seen = set()
+    required = {"PageStructuredDataTest", "MetaTagsPartialTest"}
     passed = True
     with tarfile.open(fileobj=archive, mode="r:") as reports:
-        for item in reports:
+        for number, item in enumerate(reports):
             if item.isdir() and item.name == ".":
                 continue
             if not item.isfile() or not item.name.endswith(".xml") or item.size > 8 * 1024 * 1024:
@@ -31,7 +32,7 @@ def publish(archive, target):
             if root.tag != "testsuites" or not suites:
                 raise ValueError("expected JUnit from minitest-reporters")
             # The container never selects a path on the host.
-            with (target / f"suite-{len(seen)}.xml").open("xb") as output:
+            with (target / f"suite-{number}.xml").open("xb") as output:
                 output.write(data)
             for suite in suites:
                 cases = suite.findall("testcase")
@@ -44,9 +45,10 @@ def publish(archive, target):
                     if key in seen:
                         raise ValueError("duplicate test result")
                     seen.add(key)
+                    required.discard(key[0])
                     if any(node.tag in {"failure", "error", "skipped"} for node in case):
                         passed = False
-    if not seen or not passed:
+    if required or not passed:
         raise ValueError("missing, failed or skipped tests")
     print(f"Collected {len(seen)} passing test cases")
 
