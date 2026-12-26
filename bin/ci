@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Audit dependencies and test one committed checkout in the supplied CI image."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def publish(archive, target):
+    archive.seek(0)
+    count = 0
+    with tarfile.open(fileobj=archive, mode="r:") as reports:
+        for item in reports:
+            if item.isdir() and item.name == ".":
+                continue
+            if not item.isfile() or not item.name.endswith(".xml") or item.size > 8 * 1024 * 1024:
+                raise ValueError("unexpected report")
+            data = reports.extractfile(item).read()
+            suite = ET.fromstring(data)
+            cases = suite.findall("testcase")
+            if suite.tag != "testsuite" or not cases or int(suite.attrib["tests"]) != len(cases):
+                raise ValueError("incomplete test suite")
+            # The container never selects a path on the host.
+            with (target / f"suite-{count}.xml").open("xb") as output:
+                output.write(data)
+            count += len(cases)
+    if not count:
+        raise ValueError("no test results")
+    print(f"Collected {count} test cases")
+
+
+def main():
+    os.chdir(ROOT)
+    image = os.environ.get("ZION_CI_IMAGE", "")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
+        sys.exit("Set ZION_CI_IMAGE to the local immutable image ID")
+    git = ["git", "--no-replace-objects"]
+    commit = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
+    subprocess.run(git + ["diff", "--quiet", "HEAD", "--"], check=True)
+    lock = hashlib.sha256(Path("gemfiles/Gemfile.lock").read_bytes()).hexdigest()
+    info, = json.loads(subprocess.check_output(["docker", "image", "inspect", image]))
+    labels = info["Config"]["Labels"]
+    if ((info["Id"], info["Os"], info["Architecture"]) != (image, "linux", "amd64") or
+            labels.get("com.zion.ci.commit") != commit or labels.get("com.zion.ci.dependency-lock-sha256") != lock):
+        sys.exit("Image does not match the commit, platform or dependency lock")
+
+    reports = Path("tmp/ci/junit")
+    if Path("tmp").is_symlink() or Path("tmp/ci").is_symlink():
+        sys.exit("Unsafe report directory")
+    reports.mkdir(parents=True)
+    run = ["docker", "run", "--rm", "--pull=never", "--platform=linux/amd64", "--init",
+           "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges", "--user=1000:1000",
+           "--pids-limit=256", "--tmpfs=/tmp:rw,nosuid,size=384m", "--entrypoint=timeout"]
+    # Only the fresh advisory check needs network access. Never pass host credentials.
+    subprocess.run(run + [image, "180", "bundle-audit", "check", "--update",
+                          "--database", "/tmp/advisories", "--gemfile-lock", "gemfiles/Gemfile.lock"], check=True)
+    with tempfile.TemporaryFile() as results:
+        source = subprocess.check_output(git + ["archive", "--format=tar", commit])
+        tests = subprocess.run(run + ["--network=none", "-i", image, "600", "check-package"],
+                               input=source, stdout=results)
+        publish(results, reports)
+        tests.check_returncode()
+
+
+if __name__ == "__main__":
+    main()

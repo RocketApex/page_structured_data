@@ -13,3 +13,11 @@ if ActiveSupport::TestCase.respond_to?(:fixture_paths=)
   ActiveSupport::TestCase.file_fixture_path = File.expand_path("fixtures", __dir__) + "/files"
   ActiveSupport::TestCase.fixtures :all
 end
+
+if ENV["CI_JUNIT_DIR"]
+  require "minitest/reporters"
+  Minitest::Reporters.use! [
+    Minitest::Reporters::DefaultReporter.new,
+    Minitest::Reporters::JUnitReporter.new(ENV.fetch("CI_JUNIT_DIR"))
+  ]
+end

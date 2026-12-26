@@ -1,0 +1,12 @@
+FROM ruby:3.4.13@sha256:5512629fe8166be5d6eef76af77e9cf64b035e8c2e0fd19b37364ce55c78738a AS ci
+WORKDIR /deps
+COPY gemfiles/.ruby-version gemfiles/Gemfile gemfiles/Gemfile.lock gemfiles/
+COPY page_structured_data.gemspec ./
+COPY lib/page_structured_data/version.rb lib/page_structured_data/
+ENV BUNDLE_FROZEN=true BUNDLE_GEMFILE=gemfiles/Gemfile
+RUN test "$(ruby -e 'print RUBY_VERSION')" = "$(cat gemfiles/.ruby-version)" \
+ && gem install --no-document bundler -v 4.0.11 \
+ && bundle _4.0.11_ install --jobs 3 --retry 2
+ENV HOME=/tmp RAILS_ENV=test
+USER 1000:1000
+COPY --chmod=0555 ci/test /usr/local/bin/check-package
