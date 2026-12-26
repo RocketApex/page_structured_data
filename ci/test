@@ -1,0 +1,25 @@
+#!/bin/sh
+# Run from the committed source archive inside the offline test container.
+set -eu
+mkdir /tmp/source
+cd /tmp/source
+tar -xf -
+cmp gemfiles/Gemfile.lock /deps/gemfiles/Gemfile.lock
+cmp gemfiles/Gemfile /deps/gemfiles/Gemfile
+export CI_JUNIT_DIR=/tmp/junit
+mkdir "$CI_JUNIT_DIR"
+# Reserve stdout for the reports, including reports from a failed test run.
+trap 'tar -C "$CI_JUNIT_DIR" -cf - .' EXIT
+{
+  bundle check
+  bundle exec rake test
+  bundle exec ruby -Ilib -e 'require "page_structured_data"; puts PageStructuredData::VERSION'
+  gem build page_structured_data.gemspec --output /tmp/package.gem
+  gem unpack /tmp/package.gem --target /tmp/unpacked
+  bundle exec ruby -I/tmp/unpacked/package/lib -e '
+    require "page_structured_data"
+    abort "loaded the checkout instead of the gem" unless
+      $LOADED_FEATURES.include?("/tmp/unpacked/package/lib/page_structured_data.rb")
+    puts "Packaged gem loaded successfully"
+  '
+} >&2

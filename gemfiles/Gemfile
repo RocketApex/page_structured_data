@@ -13,6 +13,8 @@ gem "sqlite3"
 gem "sprockets-rails"
 
 gem "minitest", "< 6"
+gem "minitest-reporters", "~> 1.8", require: false
+gem "bundler-audit", "0.9.3", require: false
 
 # Start debugger with binding.b [https://github.com/ruby/debug]
 # gem "debug", ">= 1.0.0"
