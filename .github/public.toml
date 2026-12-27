@@ -11,4 +11,4 @@ id = "repository-link"
 description = "Check links to other organization repositories before publishing"
 regex = '''(?i)github\.com[/:]rocketapex/[\w.-]+'''
 [[rules.allowlists]]
-regexes = ['''(?i)/rocketapex/(?:achilles|clip-watch|passive_model|page_structured_data|\.github)(?:\.git)?\.?$''']
+regexes = ['''(?i)[/:]rocketapex/(?:achilles|clip-watch|passive_model|page_structured_data|\.github)(?:\.git)?\.?$''']
