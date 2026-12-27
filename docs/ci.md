@@ -10,9 +10,9 @@ commit=$(git rev-parse HEAD)
 lock=$(git show "$commit:gemfiles/Gemfile.lock" | shasum -a 256 | cut -d ' ' -f 1)
 image=$(git archive "$commit" | docker build --quiet --platform linux/amd64 \
   --file Dockerfile.ci --target ci --provenance=false \
-  --label "com.zion.ci.commit=$commit" \
-  --label "com.zion.ci.dependency-lock-sha256=$lock" -)
-ZION_CI_IMAGE="$image" bin/ci
+  --label "org.opencontainers.image.revision=$commit" \
+  --label "ci.dependency-lock-sha256=$lock" -)
+CI_IMAGE_ID="$image" bin/ci
 ```
 
 The image holds the frozen test bundle. The runner verifies its local ID,

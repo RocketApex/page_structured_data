@@ -1,0 +1,14 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "internal-host"
+description = "Check for a private host or a local home directory"
+regex = '''\b(?i:https?://(?:[\w.-]+\.(?:internal|corp|lan|ts\.net)|(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.[\d.]+))\b|/(?:Users|home)/[\w.-]+/'''
+
+[[rules]]
+id = "repository-link"
+description = "Check links to other organization repositories before publishing"
+regex = '''(?i)github\.com[/:]rocketapex/[\w.-]+'''
+[[rules.allowlists]]
+regexes = ['''(?i)/rocketapex/(?:achilles|clip-watch|passive_model|page_structured_data|\.github)(?:\.git)?\.?$''']

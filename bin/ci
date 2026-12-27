@@ -55,9 +55,9 @@ def publish(archive, target):
 
 def main():
     os.chdir(ROOT)
-    image = os.environ.get("ZION_CI_IMAGE", "")
+    image = os.environ.get("CI_IMAGE_ID", "")
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", image):
-        sys.exit("Set ZION_CI_IMAGE to the local immutable image ID")
+        sys.exit("Set CI_IMAGE_ID to the local immutable image ID")
     git = ["git", "--no-replace-objects"]
     commit = subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip()
     subprocess.run(git + ["diff", "--quiet", "HEAD", "--"], check=True)
@@ -65,7 +65,7 @@ def main():
     info, = json.loads(subprocess.check_output(["docker", "image", "inspect", image]))
     labels = info["Config"]["Labels"]
     if ((info["Id"], info["Os"], info["Architecture"]) != (image, "linux", "amd64") or
-            labels.get("com.zion.ci.commit") != commit or labels.get("com.zion.ci.dependency-lock-sha256") != lock):
+            labels.get("org.opencontainers.image.revision") != commit or labels.get("ci.dependency-lock-sha256") != lock):
         sys.exit("Image does not match the commit, platform or dependency lock")
 
     reports = Path("tmp/ci/junit")
