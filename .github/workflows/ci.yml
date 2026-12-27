@@ -35,5 +35,12 @@ jobs:
       - name: Verify require
         run: bundle exec ruby -Ilib -e 'require "page_structured_data"; puts PageStructuredData::VERSION'
 
-      - name: Build gem
-        run: gem build page_structured_data.gemspec
+      - name: Build and verify the packaged gem
+        run: |
+          gem build page_structured_data.gemspec --output "$RUNNER_TEMP/package.gem"
+          gem unpack "$RUNNER_TEMP/package.gem" --target "$RUNNER_TEMP/unpacked"
+          bundle exec ruby -I"$RUNNER_TEMP/unpacked/package/lib" -e '
+            require "page_structured_data"
+            expected = File.join(ENV.fetch("RUNNER_TEMP"), "unpacked/package/lib/page_structured_data.rb")
+            abort "loaded the checkout instead of the gem" unless $LOADED_FEATURES.include?(expected)
+          '
