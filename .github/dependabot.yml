@@ -21,3 +21,12 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    # CodeQL initialization and analysis must use the same release.
+    groups:
+      codeql:
+        patterns:
+          - "github/codeql-action*"
+      codeql-security:
+        applies-to: security-updates
+        patterns:
+          - "github/codeql-action*"
